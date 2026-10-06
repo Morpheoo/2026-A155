@@ -83,7 +83,7 @@ Al inicializar el sistema, se crean automáticamente:
 Ejecutar una vez después de actualizar el código:
 
 ```bash
-python init_treatments.py
+python tools/init_treatments.py
 ```
 
 Esto creará la tabla y cargará los tratamientos por defecto.

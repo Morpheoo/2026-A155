@@ -185,7 +185,7 @@ REM ============================================================
 echo.
 echo [7/10] Configurando .env ^(BD, admin inicial y correo OTP^)...
 call venv_311\Scripts\activate.bat
-python setup_colaborador_env.py
+python tools\setup_colaborador_env.py
 if %errorlevel% neq 0 (
     call venv_311\Scripts\deactivate.bat
     echo   [ERROR] No se pudo configurar .env.
@@ -244,7 +244,7 @@ if !VALIDA_EXIT! equ 0 (
     echo.
     choice /C YN /M "Crear acceso directo en el Escritorio"
     if !errorlevel! equ 1 (
-        call crear_acceso_directo.bat
+        call tools\crear_acceso_directo.bat
     )
     echo.
     echo   Para iniciar la aplicacion:

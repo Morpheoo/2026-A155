@@ -22,7 +22,7 @@ cp .env.example .env
 
 **Importante**: Configura las credenciales de base de datos y correo electrónico en `.env`:
 - Para base de datos local (Docker): usa `DB_HOST=localhost`
-- Para base de datos en línea: consulta **[MIGRACION_RAPIDA_BD.md](MIGRACION_RAPIDA_BD.md)**
+- Para base de datos en línea: consulta **[docs/MIGRACION_RAPIDA_BD.md](docs/MIGRACION_RAPIDA_BD.md)**
 - Para configurar correo de verificación: consulta **[.env.example](.env.example)**
 
 ### 4. Configurar Base de Datos
@@ -33,14 +33,14 @@ docker-compose up -d
 ```
 
 #### Opción B: Base de Datos en Línea (Recomendado para Producción)
-Sigue la guía de migración rápida: **[MIGRACION_RAPIDA_BD.md](MIGRACION_RAPIDA_BD.md)**
+Sigue la guía de migración rápida: **[docs/MIGRACION_RAPIDA_BD.md](docs/MIGRACION_RAPIDA_BD.md)**
 
-Para instrucciones detalladas: **[GUIA_BASE_DATOS_EN_LINEA.md](GUIA_BASE_DATOS_EN_LINEA.md)**
+Para instrucciones detalladas: **[docs/GUIA_BASE_DATOS_EN_LINEA.md](docs/GUIA_BASE_DATOS_EN_LINEA.md)**
 
 ### 5. Validar configuración
 ```bash
-python check_setup.py
-python test_remote_db.py  # Para verificar conexión a BD
+python tools/check_setup.py
+python tools/test_remote_db.py  # Para verificar conexión a BD
 ```
 
 ### 6. Actualizar rutas de SimBA (si es necesario)
@@ -68,7 +68,7 @@ TT_Ratones_2026/
 │   ├── scripts/            # Scripts de procesamiento
 │   └── ...
 ├── .env                    # ⭐ configuración local (no subir a git)
-└── check_setup.py          # ⭐ Validador de configuración
+└── tools/check_setup.py          # ⭐ Validador de configuración
 ```
 
 ## Avances y Características Científicas Recientes

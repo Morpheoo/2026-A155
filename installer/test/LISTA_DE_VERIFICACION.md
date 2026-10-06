@@ -54,8 +54,8 @@ mas que un exito en la PC de desarrollo.
 
 1. **Error de DLL al importar torch o tensorflow** — significa que el
    despliegue app-local del runtime de Visual C++ no funciono.
-2. **Windows Script Host deshabilitado** — el acceso directo usa `launcher.vbs`.
-   Probar `launcher.bat` como alternativa.
+2. **La app no abre tras 30 s** — revisar `launcher.log`. Si Streamlit se quedó
+   esperando una respuesta por consola, `launcher.bat` la muestra en pantalla.
 3. **Rutas mayores a 260 caracteres** — errores al copiar archivos.
 4. **Puerto 8501 ocupado** — la app no abre.
 5. **CPU sin AVX** — TensorFlow 2.10 no arranca. Solo afecta equipos viejos.
