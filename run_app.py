@@ -52,6 +52,7 @@ if __name__ == "__main__":
         "--global.developmentMode=false",
         "--server.address=127.0.0.1",
         "--server.headless=false",
+        "--server.showEmailPrompt=false",
         "--browser.gatherUsageStats=false",
     ]
     raise SystemExit(stcli.main())

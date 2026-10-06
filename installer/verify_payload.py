@@ -11,6 +11,9 @@ from pathlib import Path
 REQUIRED_FILES = (
     "Home.py",
     "run_app.py",
+    "launcher.pyw",
+    "assets/logos/logo_ria.ico",
+    "runtime/py311/pythonw.exe",
     "start_services.py",
     "schema_sqlite.sql",
     ".env",
@@ -26,6 +29,11 @@ REQUIRED_FILES = (
     "reportes/Manual de Usario TT 2026-A155.pdf",
 )
 
+# torch y tensorflow enlazan contra el runtime de Visual C++, que no viene en
+# un Windows recien instalado. Se despliegan junto a cada python.exe para no
+# depender de vc_redist.x64.exe, cuya instalacion exige administrador.
+REQUIRED_VC_RUNTIME = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -33,11 +41,25 @@ def main() -> int:
     args = parser.parse_args()
     root = args.payload.resolve()
 
-    missing = [relative for relative in REQUIRED_FILES if not (root / relative).is_file()]
+    required = list(REQUIRED_FILES)
+    for runtime_name in ("py310", "py311"):
+        for dll_name in REQUIRED_VC_RUNTIME:
+            required.append(f"runtime/{runtime_name}/{dll_name}")
+
+    missing = [relative for relative in required if not (root / relative).is_file()]
     if missing:
         for relative in missing:
             print(f"[MISSING] {relative}")
         return 2
+
+    # Al arrancar, la app reescribe la config de SimBA con rutas absolutas. Si
+    # alguien ejecuto la app desde el payload, esas rutas (con el usuario de
+    # la PC de desarrollo) acabarian dentro del instalador.
+    simba_config = root / "data/simba_projects/grooming_thigmotaxis_yolo/project_folder/project_config.ini"
+    config_text = simba_config.read_text(encoding="utf-8", errors="replace")
+    if "__TT_INSTALL_ROOT__" not in config_text or str(root).lower() in config_text.lower():
+        print(f"[DIRTY] {simba_config.relative_to(root)} contiene rutas locales; ejecuta build_offline.ps1 para regenerarla")
+        return 3
 
     environment = os.environ.copy()
     environment.update(

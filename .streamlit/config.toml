@@ -2,6 +2,9 @@
 maxUploadSize = 4500
 address = "127.0.0.1"
 headless = false
+# Sin esto, el primer arranque en un usuario nuevo pide un correo por consola
+# y el lanzador sin ventana se queda bloqueado.
+showEmailPrompt = false
 baseUrlPath = ""
 
 [theme]

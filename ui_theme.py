@@ -403,8 +403,10 @@ def use_theme():
     /* Topbar superior Custom */
     .topbar {{
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
+        gap: 1rem 2rem;
         padding: 0.8rem 0;
         margin-bottom: 2rem;
         border-bottom: 1px solid var(--border);
@@ -412,16 +414,43 @@ def use_theme():
     .topbar-left {{
         display: flex;
         align-items: center;
-        gap: 1rem;
+        gap: 1.25rem;
+        flex: 1 1 560px;
+        min-width: 0;
     }}
+    .topbar-logos {{
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        flex-shrink: 0;
+    }}
+    .topbar-logo-ipn {{ height: 125px; opacity: 0.95; }}
+    .topbar-logo-escom {{ height: 52px; opacity: 0.95; }}
+    .topbar-title {{
+        color: var(--text);
+        font-size: 1.4rem;
+        font-weight: 700;
+        line-height: 1.25;
+        max-width: 860px;
+        min-width: 0;
+    }}
+    .topbar-divider {{
+        width: 1px;
+        height: 50px;
+        background: var(--border);
+        flex-shrink: 0;
+    }}
+    .topbar-divider-short {{ height: 30px; }}
     .topbar-right {{
         display: flex;
         align-items: center;
         gap: 1.5rem;
+        flex-shrink: 0;
         font-size: 0.85rem;
         color: var(--text-sub);
         font-weight: 500;
     }}
+    .topbar-user {{ text-align: right; }}
     
     /* KPI Cards Row */
     .kpi-container {{
@@ -485,6 +514,76 @@ def use_theme():
     .stCheckbox > label {{
         font-weight: 600 !important;
         color: var(--text) !important;
+    }}
+
+    /* === DISEÑO RESPONSIVO ===
+       La barra lateral siempre esta visible, asi que el area de contenido es
+       el ancho de la ventana menos esa barra. Las reglas encogen la barra,
+       reacomodan el encabezado y dejan que las columnas bajen de fila antes
+       de que el texto se parta letra por letra. */
+    @media (max-width: 1280px) {{
+        .topbar-logo-ipn {{ height: 100px; }}
+        .topbar-logo-escom {{ height: 44px; }}
+        .topbar-title {{ font-size: 1.25rem; }}
+    }}
+
+    @media (max-width: 1100px) {{
+        section[data-testid="stSidebar"],
+        section[data-testid="stSidebar"] > div:first-child {{
+            width: 230px !important;
+            min-width: 230px !important;
+        }}
+        .block-container {{
+            padding-left: 1.25rem !important;
+            padding-right: 1.25rem !important;
+        }}
+        /* Usuario y fecha pasan a su propio renglon, alineados a la derecha. */
+        .topbar-right {{
+            width: 100%;
+            justify-content: flex-end;
+        }}
+        /* Solo filas de hasta 4 columnas: las de 5 o mas son tablas y deben
+           conservar su alineacion. */
+        [data-testid="stHorizontalBlock"]:not(:has(> [data-testid="stColumn"]:nth-child(5))) {{
+            flex-wrap: wrap !important;
+        }}
+        [data-testid="stHorizontalBlock"]:not(:has(> [data-testid="stColumn"]:nth-child(5))) > [data-testid="stColumn"] {{
+            flex: 1 1 220px !important;
+            min-width: min(220px, 100%) !important;
+        }}
+    }}
+
+    @media (max-width: 767.98px) {{
+        section[data-testid="stSidebar"],
+        section[data-testid="stSidebar"] > div:first-child {{
+            width: 190px !important;
+            min-width: 190px !important;
+        }}
+        /* En este ancho Streamlit entra en modo movil y pone el contenido en
+           position:absolute a todo lo ancho, esperando que la barra lateral se
+           oculte. Como aqui la barra siempre esta visible, el contenido debe
+           seguir fluyendo a su lado. */
+        [data-testid="stMain"] {{
+            position: relative !important;
+            left: auto !important;
+            width: auto !important;
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+        }}
+        .block-container {{
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+        }}
+        .topbar-left {{
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }}
+        .topbar-logo-ipn {{ height: 72px; }}
+        .topbar-logo-escom {{ height: 34px; }}
+        .topbar-left > .topbar-divider {{ display: none; }}
+        .topbar-title {{ font-size: 1.05rem; flex-basis: 100%; }}
+        .topbar-right {{ justify-content: flex-start; gap: 1rem; }}
+        .topbar-user {{ text-align: left; }}
     }}
     </style>
     """
@@ -560,26 +659,25 @@ def render_topbar(title="Prototipo para análisis automatizado y visualización 
     # El logo del IPN debe ser visiblemente equivalente o muy levemente mayor debido a jerarquía
     if ipn_b64 and escom_b64:
         logos_html = (
-            f'<img src="{ipn_b64}" style="height: 125px; margin-right: 12px; opacity: 0.95;">'
-            f'<img src="{escom_b64}" style="height: 58px; margin-left: 12px; opacity: 0.95;" title="ESCOM">'
+            f'<img class="topbar-logo-ipn" src="{ipn_b64}" alt="IPN">'
+            f'<img class="topbar-logo-escom" src="{escom_b64}" alt="ESCOM" title="ESCOM">'
         )
     else:
         logos_html = f'<span style="background: {colors["primary"]}; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem;">ESCOM</span> IPN'
     
     st.markdown(f"""
-<div class="topbar" style="align-items: center; justify-content: space-between;">
-    <div class="topbar-left" style="align-items: center; flex: 1;">
-        {logos_html}
-        <div style="width: 1px; height: 35px; background: {colors['border']}; margin: 0 20px;"></div>
-        <div style="color: {colors['text_main']}; font-size: 1.05rem; font-weight: 700; line-height: 1.25; max-width: 760px;">{title}</div>
-        <div style="width: 1px; height: 50px; background: {colors['border']}; margin: 0 10px;"></div>
+<div class="topbar">
+    <div class="topbar-left">
+        <div class="topbar-logos">{logos_html}</div>
+        <div class="topbar-divider"></div>
+        <div class="topbar-title">{title}</div>
     </div>
-    <div class="topbar-right" style="align-items: center; gap: 2rem;">
-        <div style="text-align: right;">
+    <div class="topbar-right">
+        <div class="topbar-user">
             <div style="color: {colors['text_main']}; font-weight: 700; line-height: 1.1;">{user_name}</div>
             <div style="color: {colors['text_sub']}; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">{role}</div>
         </div>
-        <div style="width: 1px; height: 30px; background: {colors['border']};"></div>
+        <div class="topbar-divider topbar-divider-short"></div>
         <div style="color: {colors['text_sub']}; font-weight: 500; font-size: 0.85rem;">{date_str}</div>
     </div>
 </div>
@@ -847,7 +945,6 @@ def inject_sidebar_navigation(show_admin_button=False):
     
     pages = [
         ("Inicio", "Home.py"),
-        ("Manual de usuario", "pages/97_Manual_Usuario.py"),
         ("Ingesta de video", "pages/01_Ingesta_de_Video.py"),
         ("Extracción de keypoints", "pages/02_Keypoints.py"),
         ("Configuración de zonas", "pages/03_Configuracion_Zonas.py"),

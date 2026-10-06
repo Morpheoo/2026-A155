@@ -1,7 +1,8 @@
 #define MyAppName "TT Ratones 2026"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "ESCOM - IPN"
-#define MyAppExeName "launcher.vbs"
+#define MyAppExeName "launcher.pyw"
+#define MyAppIcon "assets\logos\logo_ria.ico"
 #ifndef Acceleration
   #define Acceleration "cpu"
 #endif
@@ -31,6 +32,8 @@ DiskSpanning=yes
 DiskSliceSize=max
 #endif
 WizardStyle=modern
+SetupIconFile=..\{#MyAppIcon}
+UninstallDisplayIcon={app}\{#MyAppIcon}
 SetupLogging=yes
 UninstallDisplayName={#MyAppName}
 VersionInfoVersion={#MyAppVersion}
@@ -49,9 +52,9 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 Source: "b\p\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\runtime\py311\pythonw.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppIcon}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\runtime\py311\pythonw.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppIcon}"; Tasks: desktopicon
 Name: "{autoprograms}\{#MyAppName} - Diagnostico"; Filename: "{app}\validar_instalacion.bat"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"; Description: "Abrir {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\runtime\py311\pythonw.exe"; Parameters: """{app}\{#MyAppExeName}"""; WorkingDir: "{app}"; Description: "Abrir {#MyAppName}"; Flags: nowait postinstall skipifsilent

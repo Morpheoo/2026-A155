@@ -59,20 +59,29 @@ render_topbar("Prototipo técnico para análisis automatizado de comportamiento"
 
 st.markdown("### Manual de usuario")
 
-pdf_path = os.path.join("assets", "manual_usuario.pdf")
+# El manual vive en 'reportes/' en la instalacion offline y en 'assets/'
+# en el arbol de desarrollo. Se usa el primero que exista.
+candidatos = [
+    os.path.join("reportes", "Manual de Usario TT 2026-A155.pdf"),
+    os.path.join("assets", "manual_usuario.pdf"),
+]
+pdf_path = next((ruta for ruta in candidatos if os.path.exists(ruta)), None)
 
-if not os.path.exists(pdf_path):
-    st.error("No se encontró el archivo PDF.")
+if pdf_path is None:
+    st.error("No se encontro el PDF del manual de usuario.")
     st.stop()
 
 with open(pdf_path, "rb") as pdf_file:
     pdf_bytes = pdf_file.read()
 
-st.pdf(pdf_bytes)
+st.info(
+    "Descarga el manual para abrirlo en tu visor de PDF habitual."
+)
 
 st.download_button(
     label="Descargar manual",
     data=pdf_bytes,
-    file_name="manual_usuario.pdf",
-    mime="application/pdf"
+    file_name="Manual de Usuario TT 2026-A155.pdf",
+    mime="application/pdf",
+    use_container_width=True,
 )

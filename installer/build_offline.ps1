@@ -82,7 +82,7 @@ if ((Test-Path -LiteralPath $payload) -and -not $SkipRuntime) {
 New-Item -ItemType Directory -Force -Path $payload | Out-Null
 
 $rootFiles = @(
-    "Home.py", "run_app.py", "start_services.py", "launcher.bat", "launcher.vbs",
+    "Home.py", "run_app.py", "start_services.py", "launcher.bat", "launcher.pyw",
     "validar_instalacion.py", "validar_instalacion.bat", "schema_sqlite.sql",
     "ui_theme.py", "yolo_tracker.pt"
 )
@@ -94,7 +94,7 @@ $activePages = @(
     "00_Login.py", "01_Ingesta_de_Video.py", "02_Keypoints.py",
     "03_Configuracion_Zonas.py", "04_Analisis_Final.py",
     "05_Resultados_y_Estadisticas.py", "06_Comparacion.py",
-    "98_Perfil.py", "99_Admin_Panel.py"
+    "97_Manual_Usuario.py", "98_Perfil.py", "99_Admin_Panel.py"
 )
 foreach ($page in $activePages) { Copy-RequiredFile "pages\$page" "pages\$page" }
 Copy-RequiredDirectory "src"
@@ -170,6 +170,87 @@ foreach ($relativePath in $developmentOnlyPaths) {
         Remove-Item -LiteralPath $candidate -Recurse -Force
     }
 }
+
+# PyTorch y TensorFlow enlazan contra el runtime de Visual C++ (msvcp140.dll y
+# companeros) que NO viene con Windows limpio. Instalar vc_redist.x64.exe
+# requiere administrador, algo que las PCs escolares suelen bloquear, asi que
+# se hace despliegue app-local: las DLL se copian junto a python.exe, que es el
+# primer directorio del orden de busqueda de DLL de Windows.
+function Copy-VisualCppRuntime {
+    $crtNames = @(
+        "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll",
+        "vcruntime140.dll", "vcruntime140_1.dll",
+        "concrt140.dll", "vccorlib140.dll"
+    )
+    $openMpNames = @("vcomp140.dll")
+
+    $sources = @{}
+
+    $redistRoots = @(
+        "$env:ProgramFiles\Microsoft Visual Studio",
+        "${env:ProgramFiles(x86)}\Microsoft Visual Studio"
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+
+    $crtDirs = @()
+    $openMpDirs = @()
+    foreach ($redistRoot in $redistRoots) {
+        $crtDirs += @(Get-ChildItem -LiteralPath $redistRoot -Recurse -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like "*\Redist\MSVC\*\x64\*" })
+        $openMpDirs += @(Get-ChildItem -LiteralPath $redistRoot -Recurse -Directory -Filter "Microsoft.VC*.OpenMP" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like "*\Redist\MSVC\*\x64\*" })
+    }
+    # La version mas reciente del redistribuible es compatible hacia atras.
+    $crtDir = $crtDirs | Sort-Object FullName -Descending | Select-Object -First 1
+    $openMpDir = $openMpDirs | Sort-Object FullName -Descending | Select-Object -First 1
+
+    foreach ($pair in @(@($crtDir, $crtNames), @($openMpDir, $openMpNames))) {
+        $dir = $pair[0]
+        if (-not $dir) { continue }
+        foreach ($name in $pair[1]) {
+            $candidate = Join-Path $dir.FullName $name
+            if (Test-Path -LiteralPath $candidate) { $sources[$name] = $candidate }
+        }
+    }
+
+    # Sin Visual Studio instalado se recurre a las copias del sistema.
+    foreach ($name in ($crtNames + $openMpNames)) {
+        if ($sources.ContainsKey($name)) { continue }
+        $systemCopy = Join-Path $env:SystemRoot "System32\$name"
+        if (Test-Path -LiteralPath $systemCopy) { $sources[$name] = $systemCopy }
+    }
+
+    # Sin estas dos el interprete no puede importar torch ni tensorflow.
+    foreach ($required in @("msvcp140.dll", "vcruntime140.dll")) {
+        if (-not $sources.ContainsKey($required)) {
+            throw "No se encontro $required. Instala el Visual C++ Redistributable x64 o los Build Tools antes de construir."
+        }
+    }
+
+    $targets = @()
+    foreach ($runtimeName in @("py310", "py311")) {
+        $runtimeDir = Join-Path $payload "runtime\$runtimeName"
+        if (-not (Test-Path -LiteralPath $runtimeDir)) { continue }
+        $targets += $runtimeDir
+        # torch registra su propia carpeta con os.add_dll_directory y carga
+        # desde ahi antes de mirar el directorio del ejecutable.
+        $torchLib = Join-Path $runtimeDir 'Lib/site-packages/torch/lib'
+        if (Test-Path -LiteralPath $torchLib) { $targets += $torchLib }
+    }
+
+    $copied = 0
+    foreach ($target in $targets) {
+        Confirm-ChildPath $target $payload
+        foreach ($name in $sources.Keys) {
+            Copy-Item -LiteralPath $sources[$name] -Destination (Join-Path $target $name) -Force
+            $copied++
+        }
+    }
+    Write-Host ("[VCRT] {0} DLL copiadas en {1} ubicaciones (origen: {2})" -f $sources.Count, $targets.Count, (Split-Path $sources["msvcp140.dll"] -Parent))
+}
+
+Write-Host "[4.5/6] Desplegando runtime de Visual C++ (app-local, sin admin)..."
+Copy-VisualCppRuntime
 
 Write-Host "[5/6] Verificando payload..."
 & (Join-Path $repoRoot "venv_311\Scripts\python.exe") (Join-Path $PSScriptRoot "verify_payload.py") $payload

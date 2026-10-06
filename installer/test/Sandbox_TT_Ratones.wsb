@@ -1,0 +1,24 @@
+<Configuration>
+  <!-- Entorno Windows limpio y desechable para validar el instalador offline.
+       El sandbox NO trae Python, CUDA ni el Visual C++ Redistributable, que es
+       justo lo que necesitamos comprobar. Todo se destruye al cerrar. -->
+  <VGpu>Enable</VGpu>
+  <Networking>Enable</Networking>
+  <MemoryInMB>8192</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <!-- La carpeta exacta que va en la USB, en solo lectura. -->
+      <HostFolder>C:\Users\chavi\.gemini\antigravity\scratch\TT_Ratones_2026\installer\output\USB\TT_Ratones_2026</HostFolder>
+      <SandboxFolder>C:\instalador</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\Users\chavi\.gemini\antigravity\scratch\TT_Ratones_2026\installer\test</HostFolder>
+      <SandboxFolder>C:\pruebas</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>C:\pruebas\preparar_sandbox.cmd</Command>
+  </LogonCommand>
+</Configuration>
