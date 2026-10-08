@@ -107,6 +107,8 @@ def main():
         ACTIVE_CHILD = subprocess.Popen(
             command,
             cwd=os.getcwd(),
+            # El log en vivo depende de que el hijo escriba linea por linea.
+            env=dict(os.environ, PYTHONUNBUFFERED="1"),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

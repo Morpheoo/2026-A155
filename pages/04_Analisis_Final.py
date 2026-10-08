@@ -1264,7 +1264,8 @@ def render_analysis_monitor():
         render_loading_animation(
             "El análisis final está en proceso.<br>"
             "Por favor, no cierre la ventana ni recargue la página.<br>"
-            "Tampoco cierre la ventana de consola. Espere a que se complete."
+            "Tampoco cierre la ventana de consola. Espere a que se complete.<br>"
+            "En equipos sin GPU este paso puede tardar varios minutos."
         )
     
     st.progress(min(max(progress, 0.0), 1.0), text=status)

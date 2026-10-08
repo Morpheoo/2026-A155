@@ -74,9 +74,13 @@ def quote_command(parts: list[str]) -> str:
 def run_and_stream(command: list[str], label: str) -> list[str]:
     log(f"[CMD] {label}: {quote_command(command)}")
     no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # Sin esto, un hijo Python escribiendo a un pipe acumula su salida en un
+    # bufer de varios KB: el progreso de YOLO no aparece hasta que termina.
+    environment = dict(os.environ, PYTHONUNBUFFERED="1")
     process = subprocess.Popen(
         command,
         cwd=str(PROJECT_ROOT),
+        env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

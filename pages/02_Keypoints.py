@@ -854,7 +854,8 @@ def render_log_panel(snapshot=None):
         render_loading_animation(
             "La extracción de keypoints está en proceso.<br>"
             "Por favor no cierre la ventana ni recargue la página.<br>"
-            "Tampoco cierre la ventana de consola. Espere a que se complete."
+            "Tampoco cierre la ventana de consola. Espere a que se complete.<br>"
+            "En equipos sin GPU este paso puede tardar varios minutos."
         )
 
     st.progress(min(max(last_progress, 0.0), 1.0), text=last_status)
