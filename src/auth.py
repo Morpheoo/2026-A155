@@ -10,8 +10,8 @@ from security_logger import log_security_event
 
 # ============================================================
 # Emails que reciben rol admin automaticamente al registrarse.
-# Se comparan en lowercase. Estos usuarios saltean el OTP y
-# quedan is_verified=TRUE directamente.
+# Se comparan en lowercase. En servidor, el registro público
+# verifica el correo antes de habilitar el acceso.
 # ============================================================
 ADMIN_EMAILS = {
     "careyes@ipn.mx",                       # Dr. Cesar Augusto Sandino Reyes Lopez
@@ -191,6 +191,7 @@ def authenticate(email, password):
                         level="INFO", success=True
                     )
                     return {
+                        "id": result[0],
                         "name": name,
                         "role": role,
                         "email": email,
@@ -357,14 +358,9 @@ def register_user(email, password, role="investigador", full_name=None,
 
                 auto_admin = is_admin_email(email) or first_offline_user
                 offline_verified = is_offline_mode()
-                if auto_admin or force_verified or offline_verified:
-                    effective_role = "admin" if auto_admin else role
-                    is_verified = True
-                    otp_code = None
-                else:
-                    effective_role = role
-                    is_verified = False
-                    otp_code = str(random.randint(100000, 999999))
+                effective_role = "admin" if auto_admin else role
+                is_verified = force_verified or offline_verified
+                otp_code = None if is_verified else str(random.randint(100000, 999999))
 
                 # 4. Insertar con campos extendidos (estudiante o investigador)
                 insert = text("""
@@ -399,8 +395,8 @@ def register_user(email, password, role="investigador", full_name=None,
                     "accepted": accepted_terms
                 })
 
-                # 5. Enviar correo OTP (saltado para admins predefinidos o forzados)
-                if not auto_admin and not force_verified and not offline_verified:
+                # 5. Verificar el correo en registros públicos del servidor.
+                if not is_verified:
                     sent, msg = send_verification_email(email, otp_code)
                     if not sent:
                         log_security_event(
@@ -410,25 +406,17 @@ def register_user(email, password, role="investigador", full_name=None,
                         )
                         raise Exception(f"Fallo envío de correo: {msg}")
 
-            if auto_admin:
+            if is_verified:
                 log_security_event(
                     "REGISTER_SUCCESS", user=email,
-                    message="Admin predefinido registrado y verificado automáticamente",
+                    message=f"Usuario registrado y verificado. Rol: {effective_role}",
                     level="INFO", success=True
                 )
-                return True, "Cuenta de administrador local creada. Ya puedes iniciar sesion."
-
-            if is_offline_mode():
-                log_security_event(
-                    "REGISTER_SUCCESS", user=email,
-                    message=f"Usuario local registrado sin OTP. Rol: {effective_role}",
-                    level="INFO", success=True
-                )
-                return True, "Cuenta local creada. Ya puedes iniciar sesion."
+                return True, "Cuenta creada. Ya puedes iniciar sesión."
 
             log_security_event(
                 "REGISTER_SUCCESS", user=email,
-                message=f"Usuario registrado. OTP enviado. Rol: {effective_role}",
+                message=f"Usuario registrado. Rol: {effective_role}. {msg}",
                 level="INFO", success=True
             )
             return True, "Código de verificación enviado a tu correo IPN."
@@ -436,6 +424,18 @@ def register_user(email, password, role="investigador", full_name=None,
     except Exception as e:
         # If email failed (raised Exception), the DB insert is rolled back.
         return False, f"Error en registro: {e}"
+
+def get_verification_status(email):
+    engine = get_db_engine()
+    if engine is None:
+        return None
+    with engine.connect() as conn:
+        status = conn.execute(
+            text("SELECT is_verified FROM users WHERE username = :email"),
+            {"email": sanitize_input(email, max_length=254)},
+        ).scalar_one_or_none()
+    return bool(status) if status is not None else None
+
 
 def verify_otp(email, code):
     """Verifica el código OTP y activa la cuenta con validación de entrada."""
@@ -548,9 +548,44 @@ def resend_verification_code(email):
                 )
                 return True, "Nuevo código enviado."
             else:
-                return False, f"Error enviando correo: {msg} (Código debug: {new_otp})"
+                return False, f"Error enviando correo: {msg}"
     except Exception as e:
         return False, f"Error BD: {e}"
+
+def resend_signup_verification(email):
+    """Reenvía el código de alta y conserva el anterior si SMTP falla."""
+    email = sanitize_input(email, max_length=254)
+    if not validate_email_format(email):
+        return False, "El formato del correo es inválido."
+
+    engine = get_db_engine()
+    if engine is None:
+        return False, "No hay conexión a la base de datos."
+
+    code = str(random.randint(100000, 999999))
+    try:
+        with engine.begin() as conn:
+            updated = conn.execute(
+                text("""
+                    UPDATE users
+                    SET verification_code = :code, verification_code_created_at = CURRENT_TIMESTAMP
+                    WHERE username = :email AND is_verified = FALSE AND is_active = TRUE
+                """),
+                {"code": code, "email": email},
+            )
+            if not updated.rowcount:
+                return False, "La cuenta no tiene una verificación pendiente."
+
+            sent, message = send_verification_email(email, code)
+            if not sent:
+                raise RuntimeError(message)
+    except Exception as error:
+        log_security_event("OTP_SEND_FAILED", user=email, message=str(error), level="WARNING", success=False)
+        return False, "No se pudo enviar el código. Intenta de nuevo en unos minutos."
+
+    log_security_event("OTP_RESENT", user=email, message=message)
+    return True, message
+
 
 def request_password_reset(email):
     """Inicia el proceso de recuperación de contraseña con validación."""

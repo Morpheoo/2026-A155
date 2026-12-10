@@ -32,10 +32,7 @@ class TestEmailMock(unittest.TestCase):
         mock_server_instance.quit.assert_called_once()
 
     @patch("src.email_utils.st.secrets")
-    def test_send_email_no_password_uses_dev_otp(self, mock_secrets):
-        """
-        Test setup-friendly fallback when SMTP is not configured.
-        """
+    def test_send_email_no_password_reports_missing_configuration(self, mock_secrets):
         mock_secrets.get.return_value = ""
 
         with patch.dict(
@@ -48,8 +45,8 @@ class TestEmailMock(unittest.TestCase):
         ):
             success, msg = send_verification_email("someone@ipn.mx", "000000")
 
-        self.assertTrue(success)
-        self.assertIn("modo dev", msg.lower())
+        self.assertFalse(success)
+        self.assertIn("SMTP", msg)
 
 
 if __name__ == "__main__":

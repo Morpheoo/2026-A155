@@ -2,16 +2,30 @@ import streamlit as st
 import os
 import sys
 import time
+import importlib
 
 # ================= 0. SETUP & PERSISTENCE =================
 sys.path.append(os.getcwd())
 sys.path.append(os.path.join(os.getcwd(), "src"))
 
 from session_utils import load_session, save_session
-from auth import authenticate, register_user, verify_otp, request_password_reset, reset_password
+from src import auth
+
+# Streamlit puede conservar el módulo anterior al recargar esta página.
+if not hasattr(auth, "resend_signup_verification"):
+    importlib.reload(auth)
+
+from src.auth import (
+    authenticate,
+    get_verification_status,
+    register_user,
+    request_password_reset,
+    resend_signup_verification,
+    reset_password,
+    verify_otp,
+)
 from db.connection import is_offline_mode
 from ui_components import run_page_splash
-import importlib
 import ui_theme
 importlib.reload(ui_theme)
 from ui_theme import use_theme
@@ -20,6 +34,12 @@ st.set_page_config(page_title="Inicio de sesión", page_icon="assets/logos/logo_
 
 load_session()
 colors = use_theme()
+
+account_deleted_notice = st.session_state.pop("account_deleted_notice", None)
+if account_deleted_notice:
+    st.success(account_deleted_notice)
+if st.session_state.pop("already_verified_notice", False):
+    st.success("Tu cuenta ya está verificada. Inicia sesión con la contraseña que registraste.")
 
 run_page_splash(
     "page_login",
@@ -559,6 +579,7 @@ if st.session_state.auth_mode == "login":
                 elif user_data.get("status") == "ACTIVE":
                     st.session_state.logged_in = True
                     st.session_state.user = user_data["email"]
+                    st.session_state.user_id = user_data["id"]
                     st.session_state.user_name = user_data["name"]
                     st.session_state.role = user_data["role"]
                     save_session()
@@ -755,17 +776,16 @@ elif st.session_state.auth_mode == "register":
         st.rerun()
 
 elif st.session_state.auth_mode == "verify":
-    st.markdown('<div class="login-title">Verificar cuenta</div>', unsafe_allow_html=True)
-    st.markdown('<div class="login-subtitle">Ingresa el código que enviamos a tu correo</div>', unsafe_allow_html=True)
-    
-    # Mostrar el email pendiente de verificación
-    if "pending_verification_email" in st.session_state:
-        email_to_verify = st.session_state.pending_verification_email
-        st.info(f"Código enviado a: {email_to_verify}. Revisa tu bandeja de entrada y carpeta de spam.")
-    else:
-        st.error("No hay email pendiente de verificación.")
+    email_to_verify = st.session_state.get("pending_verification_email")
+    if not email_to_verify or get_verification_status(email_to_verify) is True:
+        st.session_state.pop("pending_verification_email", None)
+        st.session_state["already_verified_notice"] = bool(email_to_verify)
         st.session_state.auth_mode = "login"
         st.rerun()
+
+    st.markdown('<div class="login-title">Verificar cuenta</div>', unsafe_allow_html=True)
+    st.markdown('<div class="login-subtitle">Ingresa el código de verificación de tu correo</div>', unsafe_allow_html=True)
+    st.info(f"Correo de verificación: {email_to_verify}. Revisa tu bandeja de entrada y carpeta de spam.")
     
     with st.form("verify_form"):
         otp_code = st.text_input("Código de verificación", placeholder="123456", max_chars=6)
@@ -800,36 +820,11 @@ elif st.session_state.auth_mode == "verify":
     col1, col2 = st.columns(2)
     with col1:
         if st.button("Reenviar código", use_container_width=True):
-            # Importar función para reenviar código
-            from auth import request_password_reset
-            # Generar nuevo código y enviarlo
-            import random
-            from sqlalchemy import text
-            from db.connection import get_db_engine
-            from email_utils import send_verification_email
-            
-            new_otp = str(random.randint(100000, 999999))
-            engine = get_db_engine()
-            
-            try:
-                with engine.connect() as conn:
-                    with conn.begin():
-                        update = text("""
-                            UPDATE users 
-                            SET verification_code = :code, 
-                                verification_code_created_at = CURRENT_TIMESTAMP 
-                            WHERE username = :email
-                        """)
-                        conn.execute(update, {"code": new_otp, "email": email_to_verify})
-                        
-                        # Enviar nuevo correo
-                        sent, msg = send_verification_email(email_to_verify, new_otp)
-                        if sent:
-                            st.success("Nuevo código enviado a tu correo.")
-                        else:
-                            st.error(f"Error al enviar correo: {msg}")
-            except Exception as e:
-                st.error(f"Error al generar nuevo código: {e}")
+            sent, message = resend_signup_verification(email_to_verify)
+            if sent:
+                st.success(message)
+            else:
+                st.error(message)
     
     with col2:
         if st.button("Volver al inicio de sesión", use_container_width=True):

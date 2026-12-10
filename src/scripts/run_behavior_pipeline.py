@@ -33,6 +33,9 @@ def bundled_python(version: str) -> Path:
 
 PY310 = bundled_python("py310")
 PY311 = bundled_python("py311")
+# Permite seleccionar un entorno de inferencia YOLO con su propio PyTorch.
+yolo_python_override = os.environ.get("TT_YOLO_PYTHON", "").strip()
+YOLO_PYTHON = PROJECT_ROOT / Path(yolo_python_override).expanduser() if yolo_python_override else PY311
 RUN_SUPERANIMAL_SCRIPT = PROJECT_ROOT / "src" / "scripts" / "run_superanimal.py"
 APPLY_BBOX_SCRIPT = PROJECT_ROOT / "src" / "scripts" / "apply_dlc_bbox_constraint.py"
 COMPUTE_FEATURES_SCRIPT = PROJECT_ROOT / "src" / "scripts" / "compute_simba_features.py"
@@ -317,7 +320,7 @@ def run_yolo_pose_stage(*, video_path: Path, conf: float = 0.25) -> tuple[Path, 
     output_video = out_dir / f"{video_path.stem}_yolo_keypoints.mp4"
 
     command = [
-        str(PY311),
+        str(YOLO_PYTHON),
         str(YOLO_POSE_SCRIPT),
         "--video",     str(video_path.resolve()),
         "--output",    str(output_csv),
@@ -591,6 +594,7 @@ def main() -> int:
             ensure_path(RUN_SUPERANIMAL_SCRIPT, "DLC script")
             ensure_path(APPLY_BBOX_SCRIPT, "BBox script")
         else:
+            ensure_path(YOLO_PYTHON, "YOLO Pose Python (TT_YOLO_PYTHON)")
             ensure_path(YOLO_POSE_SCRIPT, "YOLO Pose script")
             ensure_path(YOLO_POSE_MODEL, "YOLO Pose model (best.pt)")
             if not bool(args.skip_final_video) and args.grooming_source != "rf":

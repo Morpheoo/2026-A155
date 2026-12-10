@@ -20,7 +20,7 @@ def save_session():
     """Guarda las variables críticas del state en un archivo local."""
     # Lista de variables a persistir
     keys_to_save = [
-        "logged_in", "user", "role", "user_name",
+        "logged_in", "user", "user_id", "role", "user_name",
         "ruta_video_actual", "inicio_recorte", "fin_recorte",
         "dlc_device_opt", "dlc_batch_size", "theme_mode", "zonas_configuradas",
         "video_en_edicion", "id_raton_actual", "ultimo_video_analizado",

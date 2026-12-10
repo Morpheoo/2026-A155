@@ -3,6 +3,7 @@ import os
 import sys
 import pandas as pd
 from sqlalchemy import bindparam, text
+from sqlalchemy.exc import SQLAlchemyError
 
 # ================= 0. SETUP & PERSISTENCE =================
 st.set_page_config(page_title="Panel de administración", layout="wide", page_icon="assets/logos/logo_ria.png")
@@ -10,10 +11,12 @@ st.set_page_config(page_title="Panel de administración", layout="wide", page_ic
 if os.getcwd() not in sys.path:
     sys.path.append(os.getcwd())
 
-from src.session_utils import load_session, save_session
+from src.session_utils import clear_session, load_session, save_session
 from src.auth import check_admin_access, register_user
+from src.db.accounts import delete_own_admin_account
 from src.db.connection import get_db_engine
 from src.db.dialect import latest_analysis_join_sql
+from src.security_logger import log_security_event
 from src.ui_components import run_page_splash
 import importlib
 import ui_theme
@@ -85,6 +88,24 @@ if engine is None:
         "o reinstala la aplicacion para reparar sus datos."
     )
     st.stop()
+
+current_username = st.session_state.get("user")
+with engine.connect() as conn:
+    current_admin_id = conn.execute(
+        text("""
+            SELECT id FROM users
+            WHERE username = :username AND role = 'admin'
+              AND is_active = TRUE AND is_verified = TRUE
+        """),
+        {"username": current_username},
+    ).scalar_one_or_none()
+
+if current_admin_id is None or st.session_state.get("user_id", current_admin_id) != current_admin_id:
+    st.error("Tu sesión de administrador dejó de ser válida. Cierra sesión e inicia de nuevo.")
+    st.stop()
+if "user_id" not in st.session_state:
+    st.session_state["user_id"] = current_admin_id
+    save_session()
 
 import datetime as _dt
 
@@ -259,6 +280,33 @@ with cols[1]:
             conn.execute(text("UPDATE users SET is_active = :s WHERE username = :u"), {"s": not current_s, "u": u_mod})
             conn.commit()
             st.rerun()
+
+with st.expander("Eliminar mi cuenta"):
+    st.warning(
+        "La eliminación es permanente y cerrará tu sesión. Podrás volver a registrar el correo. "
+        "Tus experimentos, tratamientos y resultados se conservarán, pero dejarán de estar "
+        "vinculados a tu cuenta y no aparecerán como tuyos al volver a registrarte."
+    )
+    st.write(f"Cuenta actual: **{current_username}**")
+    with st.form(f"delete_own_account_{current_admin_id}"):
+        confirmed_email = st.text_input("Escribe tu correo para confirmar")
+        if st.form_submit_button("Eliminar mi cuenta definitivamente"):
+            if confirmed_email.strip().casefold() != current_username.casefold():
+                st.error("Escribe el correo de tu cuenta para confirmar.")
+            else:
+                try:
+                    deleted, message = delete_own_admin_account(engine, current_admin_id, current_username)
+                except SQLAlchemyError:
+                    deleted = False
+                    message = "No se pudo eliminar la cuenta. Intenta de nuevo."
+                if deleted:
+                    log_security_event("ACCOUNT_DELETED", user=current_username, message="Cuenta eliminada por su titular.")
+                    clear_session()
+                    st.session_state.clear()
+                    st.session_state["account_deleted_notice"] = message
+                    st.switch_page("pages/00_Login.py")
+                else:
+                    st.error(message)
 st.markdown('</div>', unsafe_allow_html=True)
 
 # ================= 4. EXPERIMENT AUDIT =================

@@ -116,6 +116,21 @@ def collect_output_markers(lines):
     return outputs
 
 
+def infer_analysis_outcome(lines):
+    if any(line in {"[STEP] CANCELLED", "[PASO] CANCELADO"} for line in lines):
+        return "cancelled"
+    exit_codes = [
+        line.rsplit(":", 1)[-1].strip()
+        for line in lines
+        if line.startswith("[WRAPPER] Child exit code:")
+    ]
+    if (exit_codes and exit_codes[-1] != "0") or "[STEP] ERROR" in lines:
+        return "error"
+    if any(line in {"[STEP] COMPLETE", "[PASO] COMPLETADO"} for line in lines):
+        return "completed"
+    return "error"
+
+
 def parse_pipeline_progress(lines, current_progress):
     progress = max(current_progress, 0.02)
     status = "Preparando flujo multimodal..."
@@ -196,9 +211,7 @@ def parse_pipeline_progress(lines, current_progress):
             status = f"Renderizando interfaz visual multimodal... {int(ratio * 100)}%"
             break
 
-    if any("ÉXITO: Flujo completado." in line for line in lines) or any(
-        line.startswith("[OUTPUT] FINAL_VIDEO=") for line in lines
-    ):
+    if infer_analysis_outcome(lines) == "completed":
         progress = 1.0
         status = "Flujo multimodal completado."
 
@@ -253,12 +266,17 @@ def launch_background_analysis(command, log_path):
         cwd=os.getcwd(),
         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
     )
+    active_video = st.session_state.get("ruta_video_actual")
+    selected_experiment_id = None
+    if same_analysis_video(st.session_state.get("analysis_selected_experiment_video"), active_video):
+        selected_experiment_id = st.session_state.get("analysis_selected_experiment_id")
     meta = {
         "pid": process.pid,
         "status": "running",
         "log_path": log_path,
         "started_at": time.time(),
-        "video_path": st.session_state.get("ruta_video_actual"),
+        "video_path": active_video,
+        "experiment_id": selected_experiment_id,
         "outputs_imported": False,
         "completion_handled": False,
     }
@@ -297,20 +315,26 @@ def get_analysis_snapshot():
             meta["last_progress"] = progress
             save_analysis_meta(meta)
         else:
-            if meta.get("status") == "running":
-                if any("[PASO] COMPLETADO" in l for l in lines):
-                    meta["status"] = "completed"
-                elif any("[PASO] CANCELADO" in l for l in lines):
-                    meta["status"] = "cancelled"
-                else:
-                    meta["status"] = "error"
+            if meta.get("status") in {"running", "error"}:
+                outcome = infer_analysis_outcome(lines)
+                if meta.get("status") == "running" or outcome == "completed":
+                    meta["status"] = outcome
 
             if meta["status"] == "completed":
                 progress = 1.0
                 status = "Flujo multimodal completado."
-                if not meta.get("outputs_imported"):
-                    _sync_analysis_outputs(outputs)
-                    meta["outputs_imported"] = True
+                if same_analysis_video(meta.get("video_path"), st.session_state.get("ruta_video_actual")):
+                    trajectory_path = outputs.get("final_trajectory") or outputs.get("trajectory_file")
+                    if not meta.get("outputs_imported") or st.session_state.get("ultimo_trajectory_file") != trajectory_path:
+                        _sync_analysis_outputs(outputs)
+                        meta["outputs_imported"] = True
+                    if not meta.get("summary_saved"):
+                        summary = build_summary_from_trajectory(trajectory_path)
+                        if summary:
+                            saved, notice = persist_summary_to_db(summary, meta.get("experiment_id"))
+                            meta["summary_saved"] = saved
+                            st.session_state["analysis_db_notice"] = notice
+                            save_session()
                 if not meta.get("completion_handled"):
                     st.session_state["analysis_show_toast"] = True
             elif meta["status"] == "cancelled":
@@ -441,7 +465,6 @@ def reset_analysis_runtime_state():
         "ultimo_grooming_lstm_csv",
         "ultimo_thigmotaxis_timelog",
         "analysis_db_notice",
-        "analysis_persist_key",
         "analysis_last_logs",
         "analysis_last_status",
         "analysis_last_progress",
@@ -542,6 +565,7 @@ def load_previous_experiment_context(record):
     st.session_state["fin_recorte"] = None if end_seconds is None else int(end_seconds)
     st.session_state["zonas_configuradas"] = zones
     st.session_state["analysis_selected_experiment_id"] = experiment_id
+    st.session_state["analysis_selected_experiment_video"] = record["video_path"]
     reset_analysis_runtime_state()
     save_session()
 
@@ -650,6 +674,12 @@ def _video_path_variants(video_path):
     return list(dict.fromkeys(variants))
 
 
+def same_analysis_video(run_video, active_video):
+    return bool(run_video and active_video) and (
+        os.path.normcase(os.path.abspath(run_video)) == os.path.normcase(os.path.abspath(active_video))
+    )
+
+
 def _stored_video_path(video_path):
     if not video_path:
         return video_path
@@ -665,34 +695,22 @@ def _stored_video_path(video_path):
     return raw_path
 
 
-def _summary_persist_key(summary):
-    trajectory_path = os.path.abspath(summary["trajectory_path"])
-    try:
-        modified_at = os.path.getmtime(trajectory_path)
-    except OSError:
-        modified_at = 0.0
-    active_video = st.session_state.get("ruta_video_actual", "")
-    selected_experiment_id = st.session_state.get("analysis_selected_experiment_id", "")
-    return f"{selected_experiment_id}|{active_video}|{trajectory_path}|{modified_at:.6f}"
-
-
-def persist_summary_to_db(summary):
+def persist_summary_to_db(summary, selected_experiment_id):
     try:
         try:
             from db.connection import get_db_engine
             from sqlalchemy import text
         except Exception as error:
-            return f"No se pudo cargar la capa DB: {error}"
+            return False, f"No se pudo cargar la capa DB: {error}"
 
         engine = get_db_engine()
         if not engine:
-            return "No se encontró una conexión activa a la base de datos."
+            return False, "No se encontró una conexión activa a la base de datos."
 
         video_path = st.session_state.get("ruta_video_actual")
         if not video_path:
-            return "No hay vídeo activo para registrar en la base de datos."
+            return False, "No hay vídeo activo para registrar en la base de datos."
 
-        selected_experiment_id = st.session_state.get("analysis_selected_experiment_id")
         video_path_candidates = _video_path_variants(video_path)
         db_video_path = _stored_video_path(video_path)
         rat_id = st.session_state.get("id_raton_actual") or Path(video_path).stem
@@ -710,9 +728,11 @@ def persist_summary_to_db(summary):
             existing = None
             if selected_experiment_id:
                 existing = conn.execute(
-                    text("SELECT id FROM experiments WHERE id = :experiment_id LIMIT 1"),
+                    text("SELECT id, video_path FROM experiments WHERE id = :experiment_id"),
                     {"experiment_id": int(selected_experiment_id)},
                 ).fetchone()
+                if existing is None or not same_analysis_video(existing[1], video_path):
+                    return False, "El experimento seleccionado no corresponde al video analizado."
 
             if existing is None and video_path_candidates:
                 where_clause = " OR ".join(
@@ -741,20 +761,13 @@ def persist_summary_to_db(summary):
                     text(
                         """
                         UPDATE experiments
-                        SET treatment = :treatment,
-                            experiment_date = CURRENT_DATE,
-                            responsible = :responsible,
-                            duration_seconds = :duration_seconds,
-                            created_by = COALESCE(:created_by, created_by),
+                        SET duration_seconds = :duration_seconds,
                             processed = TRUE
                         WHERE id = :experiment_id
                         """
                     ),
                     {
-                        "treatment": treatment,
-                        "responsible": responsible,
                         "duration_seconds": summary["total_duration"],
-                        "created_by": user_id,
                         "experiment_id": experiment_id,
                     },
                 )
@@ -840,9 +853,9 @@ def persist_summary_to_db(summary):
             )
             conn.commit()
 
-        return f"Resumen persistido en base de datos para el experimento #{experiment_id}."
+        return True, f"Resumen guardado en la base de datos para el experimento #{experiment_id}."
     except Exception as error:
-        return f"Flujo listo, pero no se pudo persistir el resumen en la base de datos: {error}"
+        return False, f"Flujo listo, pero no se pudo guardar el resumen en la base de datos: {error}"
 
 
 def render_status_panel():
@@ -1008,12 +1021,6 @@ def render_output_panel():
 
     summary = build_summary_from_trajectory(st.session_state.get("ultimo_trajectory_file"))
     if summary:
-        persist_key = _summary_persist_key(summary)
-        if st.session_state.get("analysis_persist_key") != persist_key:
-            st.session_state["analysis_db_notice"] = persist_summary_to_db(summary)
-            st.session_state["analysis_persist_key"] = persist_key
-            save_session()
-
         st.markdown("---")
         st.markdown("##### Resumen rápido")
         m1, m2, m3, m4 = st.columns(4)

@@ -1,6 +1,7 @@
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.utils import formatdate, make_msgid
 import os
 import streamlit as st
 
@@ -23,9 +24,6 @@ def send_verification_email(to_email, code):
     except:
         sender_password = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
     
-    # Fallback de desarrollo: si las credenciales SMTP no estan configuradas,
-    # imprimir el OTP en consola para no bloquear el registro durante setup
-    # inicial. En produccion deberian estar siempre presentes en .env.
     placeholders = {
         "",
         "your_email@gmail.com",
@@ -34,24 +32,16 @@ def send_verification_email(to_email, code):
         "tu_app_password",
     }
     if sender_email in placeholders or sender_password in placeholders:
-        print("")
-        print("=" * 60)
-        print("[DEV-OTP] SMTP no configurado. código de verificación:")
-        print(f"[DEV-OTP]   destinatario : {to_email}")
-        print(f"[DEV-OTP]   código OTP   : {code}")
-        print("[DEV-OTP] Ingresalo en la UI para completar el registro.")
-        print("[DEV-OTP] Para enviar mails reales, configura")
-        print("[DEV-OTP]   GMAIL_SENDER_EMAIL y GMAIL_APP_PASSWORD en .env")
-        print("=" * 60)
-        print("")
-        return True, "OTP impreso en consola (modo dev sin SMTP)."
+        return False, "El servicio de correo SMTP no está configurado."
 
     try:
         # Create message
         msg = MIMEMultipart()
         msg['From'] = sender_email
         msg['To'] = to_email
-        msg['Subject'] = "Código de verificación - Prototipo de análisis de comportamiento de especímenes"
+        msg['Subject'] = "Código de verificación - TT Ratones 2026"
+        msg['Date'] = formatdate(localtime=False)
+        msg['Message-ID'] = make_msgid(domain=sender_email.rsplit("@", 1)[-1])
 
         body = f"""
         <html>
@@ -75,7 +65,7 @@ def send_verification_email(to_email, code):
         server.sendmail(sender_email, to_email, text)
         server.quit()
         
-        return True, "Correo enviado correctamente."
+        return True, f"Correo enviado. Gmail aceptó el mensaje {msg['Message-ID']}."
         
     except Exception as e:
         return False, f"Error al enviar correo: {e}"
